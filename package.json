@@ -24,7 +24,8 @@
     "data:neighbourhoods": "tsx scripts/neighbourhood/import.ts",
     "data:schools": "tsx scripts/schools/import.ts",
     "data:flood": "tsx scripts/flood/import.ts",
-    "measure": "tsx scripts/measure/perf.ts"
+    "measure": "tsx scripts/measure/perf.ts",
+    "data:ofsted": "tsx scripts/ofsted/import.ts"
   },
   "dependencies": {
     "csv-parse": "7.0.3",

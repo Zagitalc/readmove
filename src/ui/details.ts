@@ -1,3 +1,4 @@
+import { renderCensusTopics } from "./census-topics";
 import { distanceMetres } from "../../shared/geo";
 import type { Lsoa, Neighbourhoods } from "../../shared/neighbourhoods";
 import type { School, Schools } from "../../shared/schools";
@@ -7,6 +8,7 @@ import {
   type FloodHit,
 } from "../../shared/flood";
 import { schoolProvenance, schoolRow } from "./schools";
+import type { InspectionState } from "./inspections";
 import type { Building, Geography, Provenance } from "../../shared/types";
 import {
   buildingTitle,
@@ -156,6 +158,7 @@ export type SchoolsState =
       data: Schools;
       nearby: { school: School; metres: number }[];
       radius: number;
+      inspections: InspectionState;
     };
 /** Straight-line distance from a footprint centre; not a route, catchment or admission rule. */
 export function renderSchoolsContext(state: SchoolsState): string {
@@ -166,9 +169,9 @@ export function renderSchoolsContext(state: SchoolsState): string {
   const { nearby, radius, data } = state;
   return `${
     nearby.length
-      ? `<ol class="school-list">${nearby.map(({ school, metres }) => `<li class="school-record">${schoolRow(school, metres)}</li>`).join("")}</ol>`
+      ? `<ol class="school-list">${nearby.map(({ school, metres }) => `<li class="school-record">${schoolRow(school, metres, state.inspections)}</li>`).join("")}</ol>`
       : `<p>No open schools are listed within ${(radius / 1000).toLocaleString("en-GB")} km. Establishments without a published location are not shown.</p>`
-  }<p>Straight-line distance from the footprint centre, not a walking route. Nearby does not mean a child can attend: admissions, catchments and places are set by each school and local authority. No inspection ratings are shown.</p>${schoolProvenance(data)}`;
+  }<p>Straight-line distance from the footprint centre, not a walking route. Nearby does not mean a child can attend: admissions, catchments and places are set by each school and local authority. Inspection information, where Ofsted has published it, is in each school\u2019s own section and is never combined into a score.</p>${schoolProvenance(data)}`;
 }
 
 export type AreaState =
@@ -193,6 +196,7 @@ export function renderAreaContext(state: AreaState): string {
   ];
   return `<p class="area-name"><strong>${e(area.name)}</strong> <span class="record-id">${e(area.code)}</span></p>
     <dl class="facts"><div><dt>Usual residents</dt><dd>${whole(area.usualResidents)}</dd></div><div><dt>Residents per km²</dt><dd>${whole(area.residentsPerKm2)}</dd></div></dl>
+    ${renderCensusTopics(area)}
     <p>Census 2021 (${e(residents.table)}, ${e(density.table)}) for the whole Lower layer Super Output Area containing this footprint’s centre. LSOAs typically hold 1,000–3,000 people. Values describe the area on Census Day, 21 March 2021, never this building or its residents.</p>
     <p>${data.attribution.map(e).join(". ")}. <a href="${e(data.licensePage)}" target="_blank" rel="noopener">Licence ↗</a></p>`;
 }

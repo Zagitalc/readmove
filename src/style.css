@@ -1633,3 +1633,56 @@ dialog .provenance {
     top: 330px;
   }
 }
+
+.inspection {
+  margin-top: 8px;
+  font-size: 11px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.inspection summary {
+  padding: 12px 0;
+  cursor: pointer;
+}
+.inspection h4 {
+  font-size: 11px;
+  margin: 14px 0 4px;
+}
+.inspection p {
+  font-size: 11px;
+  line-height: 1.6;
+  margin: 4px 0;
+}
+.inspection .facts {
+  margin: 6px 0;
+}
+
+.census-topic {
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+}
+.census-topic summary {
+  padding: 13px 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.census-topic summary:focus-visible {
+  outline-offset: -2px;
+}
+.census-topic p {
+  margin: 5px 0 4px;
+}
+.census-topic .facts > div {
+  position: relative;
+  padding: 10px 0;
+  font-variant-numeric: tabular-nums;
+}
+.census-topic dt {
+  color: var(--muted);
+}
+.census-topic .facts span {
+  position: absolute;
+  bottom: 0;
+  height: 2px;
+  background: #49735d;
+}

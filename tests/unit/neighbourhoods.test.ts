@@ -44,7 +44,12 @@ function input(overrides: Partial<Parameters<typeof buildNeighbourhoods>[0]>) {
       header +
       "2021,E01000001,Test 001A,2154.2,A\n2021,E01000002,Test 001B,2585.0,A\n",
     bounds,
-    meta,
+    meta: {
+      ...meta,
+      statistics: meta.statistics.filter(
+        (s) => s.table === "TS001" || s.table === "TS006",
+      ),
+    },
     ...overrides,
   };
 }

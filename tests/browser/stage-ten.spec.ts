@@ -13,7 +13,7 @@ test("schools load on demand, filter, highlight and appear in building context",
   const panel = page.getByRole("region", { name: "Schools", exact: true });
   await expect(panel).toContainText("Schools in the map area");
   await expect(panel).toContainText("not a route, catchment or admission");
-  await expect(panel).toContainText("No inspection ratings");
+  await expect(panel).toContainText("never combined into a score");
   await expect(page.locator("#schools-count")).toContainText("of 151 schools");
   await expect
     .poll(() =>

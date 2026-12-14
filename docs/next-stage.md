@@ -8,9 +8,9 @@ B. **Comparable exploration:** refine distance/date/type/category controls, add 
 
 C. **Exact property matches:** legitimate free identifier sources, retaining unresolved and ambiguous cases. Keep UPRNs distinct from building footprints, especially flats.
 
-D. **ONS context:** Stage 9 bundles official 2021 LSOA boundaries with Census 2021 usual residents and published density, recording editions, dates and denominators. Next: further Census topics (age, tenure, households, car access) with explicit denominators, and an area-level panel when the map is clicked outside a building.
+D. **ONS context:** Stage 9 bundles official 2021 LSOA boundaries with Census 2021 usual residents and published density, recording editions, dates and denominators. Stage 14 adds age, housing tenure, household size and vehicle availability with table-specific totals. An area panel for map clicks outside buildings remains open.
 
-E. **Schools:** Stage 10 publishes DfE locations with a searchable panel and nearest-schools context. Next: dated Ofsted inspection information as a separate, explicitly framework-labelled source (no composite score). Proximity does not imply admission eligibility.
+E. **Schools:** Stage 10 publishes DfE locations with a searchable panel and nearest-schools context; Stage 13 adds Ofsted inspection information per school, by framework and with predecessor inspections flagged, with no composite score. Next: a monthly refresh path for the Ofsted file, and independent-school inspection sources if their licence allows. Proximity does not imply admission eligibility.
 
 F. **Environment:** Stage 11 adds Environment Agency Flood Zones 2 and 3 (rivers and sea) as area context without property-specific risk scores. Next: separately labelled surface-water extents if their licence and scale suit, and climate-change zones as a distinct, dated layer.
 
@@ -29,3 +29,7 @@ Stage 10 adds official DfE school locations (151 open establishments, extract 18
 Stage 11 adds Environment Agency flood zones and fixes the nav highlight for Sold prices. Next recommended: H (measured usability: the 3 MB flood asset, 1.6 MB main script, real phones, Safari and Firefox), then dated Ofsted inspection information (E) and more Census topics (D).
 
 Stage 12 records the first measurements: slow-4G phones reach a usable map in about 10 s and the optional flood layer adds about 5 s; WebKit passes the whole suite; the automated accessibility scan is clean after a contrast fix.
+
+Stage 13 adds Ofsted inspection information to the schools. Remaining: monthly refreshes (data, schools and inspections), surface-water flood context (F), and real-device checks (H).
+
+Stage 14 covers four additional Census topics in the existing building panel for all 217 areas. Stage 15 will assess surface-water flood data, licensing and map scale.
