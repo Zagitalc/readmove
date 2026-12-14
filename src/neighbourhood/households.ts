@@ -12,19 +12,33 @@ const tenure = z.object({
 const vehicles = z.object({
   total: count.positive(),
   noCarOrVan: count,
+  one: count,
+  two: count,
+  threePlus: count,
 });
-const withinTotal = (counts: { total: number } & Record<string, number>) =>
-  Object.values(counts).every((value) => value <= counts.total);
+const size = z.object({
+  total: count.positive(),
+  one: count,
+  two: count,
+  three: count,
+  fourPlus: count,
+});
+const matchesTotal = ({
+  total,
+  ...counts
+}: { total: number } & Record<string, number>) =>
+  Object.values(counts).reduce((sum, value) => sum + value, 0) === total;
 
-const householdsSchema = z.object({
+export const householdsSchema = z.object({
   version: z.literal(1),
   geography: z.literal("December 2021 LSOA"),
   referenceDate: z.literal("2021-03-21"),
   areas: z.record(
     z.string().regex(/^[EW]01\d{6}$/),
     z.object({
-      tenure: tenure.refine(withinTotal),
-      vehicles: vehicles.refine(withinTotal),
+      tenure: tenure.refine(matchesTotal),
+      vehicles: vehicles.refine(matchesTotal),
+      size: size.refine(matchesTotal),
     }),
   ),
 });

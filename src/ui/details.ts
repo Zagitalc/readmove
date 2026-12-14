@@ -9,6 +9,7 @@ import {
   type FloodHit,
 } from "../../shared/flood";
 import { schoolProvenance, schoolRow } from "./schools";
+import type { InspectionState } from "./inspections";
 import type { Building, Geography, Provenance } from "../../shared/types";
 import {
   buildingTitle,
@@ -128,8 +129,8 @@ function renderPlaceActions(): string {
 export function renderPlaceContext(): string {
   return `${renderPlaceActions()}
     <details class="area-context" id="area-context"><summary>Neighbourhood statistics <span class="tiny-tag">ONS</span></summary><div id="area-context-body" aria-live="polite"></div>
-      <details id="households-context"><summary>Households, tenure and car access</summary><div id="households-context-body" aria-live="polite"></div></details>
-      <details id="age-context"><summary>Age of residents</summary><div id="age-context-body" aria-live="polite"></div></details></details>
+      <details class="census-topic" id="households-context"><summary>Households, tenure and car access</summary><div id="households-context-body" aria-live="polite"></div></details>
+      <details class="census-topic" id="age-context"><summary>Age of residents</summary><div id="age-context-body" aria-live="polite"></div></details></details>
     <details class="area-context" id="schools-context"><summary>Nearby schools <span class="tiny-tag">DfE</span></summary><div id="schools-context-body" aria-live="polite"></div></details>
     <details class="area-context" id="flood-context"><summary>Flood zone context <span class="tiny-tag">EA</span></summary><div id="flood-context-body" aria-live="polite"></div><button id="place-surface-water" class="secondary" type="button" aria-pressed="false">Surface water on map</button></details>`;
 }
@@ -179,6 +180,7 @@ export type SchoolsState =
       data: Schools;
       nearby: { school: School; metres: number }[];
       radius: number;
+      inspections: InspectionState;
     };
 /** Straight-line distance from a footprint centre; not a route, catchment or admission rule. */
 export function renderSchoolsContext(state: SchoolsState): string {
@@ -189,9 +191,9 @@ export function renderSchoolsContext(state: SchoolsState): string {
   const { nearby, radius, data } = state;
   return `${
     nearby.length
-      ? `<ol class="school-list">${nearby.map(({ school, metres }) => `<li class="school-record">${schoolRow(school, metres)}</li>`).join("")}</ol>`
+      ? `<ol class="school-list">${nearby.map(({ school, metres }) => `<li class="school-record">${schoolRow(school, metres, state.inspections)}</li>`).join("")}</ol>`
       : `<p>No open schools are listed within ${(radius / 1000).toLocaleString("en-GB")} km. Establishments without a published location are not shown.</p>`
-  }<p>Straight-line distance from the selected location, not a walking route. Nearby does not mean a child can attend: admissions, catchments and places are set by each school and local authority. No inspection ratings are shown.</p>${schoolProvenance(data)}`;
+  }<p>Straight-line distance from the selected location, not a walking route. Nearby does not mean a child can attend: admissions, catchments and places are set by each school and local authority. Inspection information, where Ofsted has published it, is in each school\u2019s own section and is never combined into a score.</p>${schoolProvenance(data)}`;
 }
 
 export type AreaState =
@@ -228,6 +230,11 @@ const share = new Intl.NumberFormat("en-GB", {
   maximumFractionDigits: 1,
 });
 
+function fact(label: string, count: number, total: number) {
+  const fraction = count / total;
+  return `<div><dt>${label}</dt><dd>${whole(count)} (${share.format(fraction)})</dd><span aria-hidden="true" style="width:${fraction * 100}%"></span></div>`;
+}
+
 export function renderHouseholdContext(state: HouseholdState): string {
   if (state.status !== "ready")
     return state.status === "loading"
@@ -235,9 +242,7 @@ export function renderHouseholdContext(state: HouseholdState): string {
       : "<p>Household figures could not load. Close and reopen this section to retry.</p>";
   if (!state.counts)
     return "<p>Household figures are unavailable for this location.</p>";
-  const { tenure, vehicles } = state.counts;
-  const fact = (label: string, count: number, total: number) =>
-    `<div><dt>${label}</dt><dd>${whole(count)} (${share.format(count / total)})</dd></div>`;
+  const { tenure, vehicles, size } = state.counts;
   return `<h4>Housing tenure</h4>
     <p>Of ${whole(tenure.total)} households in the tenure table (TS054).</p>
     <dl class="facts">
@@ -247,9 +252,19 @@ export function renderHouseholdContext(state: HouseholdState): string {
       ${fact("Private rented", tenure.privateRent, tenure.total)}
       ${fact("Living rent free", tenure.rentFree, tenure.total)}
     </dl>
+    <h4>Household size</h4>
+    <p>Of ${whole(size.total)} households in the household size table (TS017).</p>
+    <dl class="facts">
+      ${fact("1 person", size.one, size.total)}
+      ${fact("2 people", size.two, size.total)}
+      ${fact("3 people", size.three, size.total)}
+      ${fact("4 or more", size.fourPlus, size.total)}
+    </dl>
     <h4>Car or van availability</h4>
     <p>Of ${whole(vehicles.total)} households in the vehicle table (TS045).</p>
-    <dl class="facts">${fact("No car or van available", vehicles.noCarOrVan, vehicles.total)}</dl>
+    <dl class="facts">${fact("No car or van available", vehicles.noCarOrVan, vehicles.total)}
+      ${fact("1 vehicle", vehicles.one, vehicles.total)}
+      ${fact("2 or more", vehicles.two + vehicles.threePlus, vehicles.total)}</dl>
     <p class="fine-note">Census Day, 21 March 2021. These figures describe the whole neighbourhood. Published totals can differ between tables because ONS adjusts some counts for privacy.</p>`;
 }
 
@@ -265,9 +280,8 @@ export function renderAgeContext(state: AgeState): string {
     return "<p>Age figures are unavailable for this location.</p>";
   const { total, bands } = state.counts;
   return `<p>Of ${whole(total)} usual residents in the age table (TS007A).</p>
-    <dl class="facts">${AGE_BANDS.map(
-      (label, index) =>
-        `<div><dt>${label}</dt><dd>${whole(bands[index])} (${share.format(bands[index] / total)})</dd></div>`,
+    <dl class="facts">${AGE_BANDS.map((label, index) =>
+      fact(label, bands[index], total),
     ).join("")}</dl>
     <p class="fine-note">Census Day, 21 March 2021. The age table and the population summary can have different totals because ONS adjusts some counts for privacy.</p>`;
 }

@@ -48,6 +48,12 @@ test("research panels and sources have no automated WCAG A/AA violations", async
   await page.getByRole("button", { name: "Schools", exact: true }).click();
   await expect(page.locator("#schools-heading")).toBeVisible();
   await scan(page, "schools panel");
+  await page.locator("#schools-query").fill("rg4 5na");
+  await page.locator(".school-record details.inspection > summary").click();
+  await expect(page.locator(".school-record")).toContainText(
+    "Latest report card",
+  );
+  await scan(page, "schools panel with inspection");
   await page.getByRole("button", { name: "Sold prices", exact: true }).click();
   await expect(page.locator("#sold-query")).toBeVisible();
   await scan(page, "sold prices panel");
@@ -77,5 +83,17 @@ test("building panel with every context section has no violations", async ({
   await expect(
     page.locator("#schools-context-body .school-record"),
   ).toHaveCount(5);
+  await page
+    .locator("#schools-context-body details.inspection > summary")
+    .first()
+    .click();
+  const topics = page.locator("#area-context .census-topic > summary");
+  await expect(topics).toHaveCount(2);
+  for (const summary of await topics.all()) {
+    await summary.focus();
+    await summary.press("Enter");
+  }
+  await expect(page.locator("#households-context-body dl")).toHaveCount(3);
+  await expect(page.locator("#age-context-body dl")).toHaveCount(1);
   await scan(page, "building panel");
 });

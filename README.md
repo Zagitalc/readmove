@@ -28,6 +28,7 @@ Vite serves port 5173. Geography is already bundled. For a production build, run
 - Wider-area search across 49,490 names/addresses; a whole-area overview and visible loading/coverage status.
 - A clearly marked example home with **fictional** transaction history and nearby sample sales. The records are manually associated with real footprints for demonstration; they are not facts about those buildings.
 - A session-only, three-building comparison workflow. No tracking or persistent user profile.
+- Ofsted inspection information inside each school entry (schools panel and building context), by framework, with predecessor inspections flagged.
 - A Flood mode/layer for Environment Agency Flood Zones 2 and 3 (rivers and sea, present day, ignoring defences) plus a per-building context section. Planning designation only; no property risk score.
 - A Schools mode/layer with a searchable list, phase filter and, in each building panel, the five nearest open schools by straight-line distance, all loaded only on demand.
 - An optional official population-density layer: 217 ONS December 2021 LSOAs with Census 2021 usual residents and published density, lazily loaded, plus the containing LSOA in each building panel. Area-level only.
@@ -47,13 +48,15 @@ Search the local names or a mapped address, try “Town Hall”, or choose **Exp
 
 **Official observations:** 6,325 residential Land Registry transactions, 246 exact official UPRN joins and 177 transactions at OS coordinates inside the map. These are separate from fictional examples and have no verified building links.
 
-**Official area statistics:** ONS 2021 LSOA boundaries (BGC V5, generalised) and Census 2021 TS001/TS006 values for 21 March 2021. They describe whole areas, never a home or resident.
+**Official area statistics:** ONS 2021 LSOA boundaries (BGC V5, generalised) and Census 2021 population, density, age, tenure, household size and car or van availability for 21 March 2021. They describe whole areas, never a home or resident.
 
 **Official schools:** 151 open DfE Get Information about Schools establishments in the map box (extract 18 October 2026), at their published locations. Distances are straight-line; there are no catchments, admission claims or inspection ratings.
 
 **Official flood zones:** Environment Agency Flood Map for Planning Flood Zones 2 and 3 (revision 20 May 2026), clipped to the map and simplified to within 4 m. They describe areas of land, exclude surface water, groundwater and reservoirs, and are not a property flood risk.
 
-**Not integrated:** EPC/floor areas, further Census topics, Ofsted inspections, surface-water and groundwater flood data and authorised current listings. Missing records are shown as unavailable. See [data sources](docs/data-sources.md).
+**Official school inspections:** Ofsted management information as at 30 September 2026 (published 16 October 2026), joined by URN: report-card, earlier graded and ungraded inspections shown separately as published, never combined into a score. Independent schools are not in that file.
+
+**Not integrated:** EPC/floor areas, further Census topics, surface-water and groundwater flood data and authorised current listings. Missing records are shown as unavailable. See [data sources](docs/data-sources.md).
 
 ## Verify
 
@@ -119,11 +122,15 @@ not move the map; use Fit nearby sales explicitly. See [sold-price behaviour](do
 
 ## Official neighbourhood statistics
 
+Search for Tilehurst Library, select the mapped footprint and open **Neighbourhood statistics**. Expand a topic to see counts and percentages for the containing Census area. Each topic uses its own published total.
+
 `npm run data:neighbourhoods` fetches the 2021 LSOAs intersecting the map box from
-the ONS Open Geography service and Census 2021 TS001/TS006 values from Nomis for
+the ONS Open Geography service and Census 2021 population and density from Nomis for
 those exact codes, caches responses with SHA-256 receipts under ignored
 `raw/neighbourhood/`, and writes `public/data/neighbourhoods.v1.json`. Add
-`--offline` to rebuild from the cache. See [data sources](docs/data-sources.md#ons-neighbourhood-statistics-implemented).
+`--offline` to rebuild from the cache. Run `npm run data:households` and
+`npm run data:age` with the reviewed Nomis archives to rebuild the two on-demand
+breakdowns. See [data sources](docs/data-sources.md#ons-neighbourhood-statistics-implemented).
 
 ## Official schools
 
@@ -136,3 +143,7 @@ those exact codes, caches responses with SHA-256 receipts under ignored
 ## Performance and accessibility
 
 `npm run measure` records load timings against a deployed site under throttled phone profiles; `tests/browser/a11y.spec.ts` gates WCAG A/AA axe rules; `PW_WEBKIT=1 npx playwright test --project=webkit-desktop --project=webkit-iphone` runs the suite in WebKit. Results and limits are in [docs/performance.md](docs/performance.md).
+
+## School inspections
+
+`npm run data:ofsted -- --url <CSV link from the Ofsted management information page> --as-at 2026-09-30 --published 2026-10-16` downloads (or reuses) the monthly latest-inspections CSV, caches it with a SHA-256 receipt under ignored `raw/ofsted/`, and writes `public/data/school-inspections.v1.json`, keyed by URN to the schools asset. `--offline` rebuilds from the cache. See [data sources](docs/data-sources.md#school-inspections-implemented).

@@ -37,6 +37,8 @@ import { SalePoints } from "./map/sale-points";
 import { connectSoldPrices, type ResearchPlace } from "./ui/sold-prices";
 import { connectSchools } from "./ui/schools";
 import { loadSchools, nearbySchools } from "./schools/schools";
+import { loadInspections } from "./schools/inspections";
+import type { InspectionState } from "./ui/inspections";
 import { loadFlood } from "./flood/flood";
 import { floodZoneAt, footprintFlood, type Flood } from "../shared/flood";
 import type { Schools } from "../shared/schools";
@@ -354,10 +356,18 @@ async function start(): Promise<void> {
       return { status: "ready" as const, counts };
     });
     connectContext("schools", renderSchoolsContext, async () => {
-      const data = (schools ??= await loadSchools());
+      const [data, inspections] = await Promise.all([
+        schools ?? loadSchools(),
+        loadInspections().then(
+          (data): InspectionState => ({ status: "ready", data }),
+          (): InspectionState => ({ status: "unavailable" }),
+        ),
+      ]);
+      schools = data;
       return {
         status: "ready" as const,
         data,
+        inspections,
         nearby: nearbySchools(position, data.schools, 1500, 5),
         radius: 1500,
       };
@@ -645,13 +655,14 @@ async function start(): Promise<void> {
     <h3>Real geography</h3><p>${geography.buildingCount.toLocaleString("en-GB")} OpenStreetMap building footprints, roads, water and railways in a bounded greater Reading snapshot. Redistributed from Mini Reading’s ODbL dataset; this is a separate application.</p>${provenanceHtml(geography.provenance)}
     <h3>Illustrative architecture</h3><p>Height uses mapped measurements, mapped storeys, or a deterministic estimate. The panel tells you which. Residential roofs, windows and materials are procedural, not a reconstruction. Flat ground; no surveyed terrain or property boundaries.</p>
     <h3>Clearly marked fixtures</h3><p>Example sale prices, transaction dates and property links are fictional. No fixture is a statement about a real resident or property.</p>
-    <h3>Neighbourhood statistics</h3><p>217 official December 2021 Lower layer Super Output Areas (ONS BGC V5, generalised to 20 m) that intersect the map, with Census 2021 usual residents (TS001) and published population density (TS006) for 21 March 2021. The Household context section adds tenure (TS054) and car or van availability (TS045) for those same areas. <a href="/data/households.v1.json">Household table sources and checksums ↗</a>. Age bands group published TS007A counts for the same LSOAs. <a href="/data/age.v1.json">Age table source and checksum ↗</a>. Figures describe whole areas, never an individual home or resident. Boundaries are generalised, so edges are approximate. Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right 2025. <a href="/data/neighbourhoods.v1.json">Sources, editions and checksums ↗</a></p>
+    <h3>Neighbourhood statistics</h3><p>217 official December 2021 Lower layer Super Output Areas (ONS BGC V5, generalised to 20 m) that intersect the map, with Census 2021 usual residents (TS001) and published population density (TS006) for 21 March 2021. The Household context section adds household size (TS017), tenure (TS054) and car or van availability (TS045) for those same areas. <a href="/data/households.v1.json">Household table sources and checksums ↗</a>. Age bands group published TS007A counts for the same LSOAs. <a href="/data/age.v1.json">Age table source and checksum ↗</a>. Figures describe whole areas, never an individual home or resident. Boundaries are generalised, so edges are approximate. Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right 2025. <a href="/data/neighbourhoods.v1.json">Sources, editions and checksums ↗</a></p>
     <h3>Official sold prices</h3><p>6,325 residential transactions in selected Reading-area postcode districts. Partial history; postcode coverage is not exact map coverage. No sale is yet linked to a map building. Source file updated 28 September 2026. Contains HM Land Registry data © Crown copyright and database right 2026. This data is licensed under the Open Government Licence v3.0. <a href="https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads#using-or-publishing-our-price-paid-data" target="_blank" rel="noopener">Source and address-data terms ↗</a></p>
     <h3>Verified sale points</h3><p>July and August 2026 official HMLR lookups match 246 transactions. OS Open UPRN September 2026 (extracted 14 August 2026) locates all 246; 177 are inside the map bounds. Points do not establish OSM building identity or property boundaries. UPRNs contain OS data © Crown copyright and database rights 2026. Contains Ordnance Survey data © Crown copyright and database right 2026. Licensed under OGL v3.0. <a href="/data/sale-locations.v2.json">Sources, match evidence and checksums ↗</a></p>
-    <h3>Schools</h3><p>Open establishments in the map area from the Department for Education’s Get Information about Schools register (extract 18 October 2026), shown at their published locations converted to latitude/longitude (about 5 m). Distances are straight-line, not routes, catchments or admission eligibility. No Ofsted ratings are included. Contains public sector information licensed under the Open Government Licence v3.0. <a href="/data/schools.v1.json">Sources and checksum ↗</a></p>
+    <h3>Schools</h3><p>Open establishments in the map area from the Department for Education’s Get Information about Schools register (extract 18 October 2026), shown at their published locations converted to latitude/longitude (about 5 m). Distances are straight-line, not routes, catchments or admission eligibility. Contains public sector information licensed under the Open Government Licence v3.0. <a href="/data/schools.v1.json">Sources and checksum ↗</a></p>
+    <h3>School inspections</h3><p>Ofsted’s state-funded schools management information (latest inspections as at 30 September 2026, published 16 October 2026), joined to schools by URN. Report-card inspections, earlier graded inspections and ungraded inspections are shown separately as published, never combined into a score or ranking, and are not comparable with one another. Inspections of a predecessor school are labelled. Independent schools are not in this file. The school’s published report is the definitive record. Contains public sector information published by Ofsted, licensed under the Open Government Licence v3.0. <a href="/data/school-inspections.v1.json">Sources and checksum ↗</a></p>
     <h3>Flood zones</h3><p>Environment Agency Flood Map for Planning, Flood Zones 2 and 3 for rivers and the sea (dataset revision 20 May 2026, retrieved 18 October 2026): present-day extents that ignore flood defences. They are a planning designation for areas of land, not a flood risk rating for any property, and they exclude surface water, groundwater and reservoirs. Polygons are clipped to the map and simplified to within 4 m, so edges are approximate. © Environment Agency copyright and/or database right 2025. All rights reserved. Licensed under the Open Government Licence. <a href="/data/flood-zones.v1.json">Sources, processing and checksums ↗</a> · <a href="https://check-long-term-flood-risk.service.gov.uk/" target="_blank" rel="noopener">Check a property’s long-term flood risk ↗</a></p>
     <h3>Surface water</h3><p>Environment Agency present-day planning extents (revision ${SURFACE_WATER_REVISION}), shown as a fixed-resolution map snapshot. The annual chances describe modelled extents for areas of land. For an address, use the official long-term flood risk service. <a href="${SURFACE_WATER_DATASET}" target="_blank" rel="noopener">Surface water source ↗</a></p>
-    <h3>Not connected yet</h3><p>Verified building associations, EPCs, further Census topics and Ofsted inspection information.</p>
+    <h3>Not connected yet</h3><p>Verified building associations, EPCs and further Census topics.</p>
     <p class="fine-note">No tracking, resident profiles, portal scraping or external map requests. Geography: ODbL 1.0. App: MIT. <a href="/data/provenance.json" target="_blank" rel="noopener">Dataset manifest ↗</a></p>`;
   element("#about").onclick = () => dialog.showModal();
   element("#sources-close").onclick = () => dialog.close();

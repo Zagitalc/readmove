@@ -9,6 +9,7 @@
 | `shared/geo.ts`                      | Bounds, geographic distances and polygon matching with holes                        |
 | `shared/integrations.ts`             | Future identifier contracts                                                         |
 | `shared/flood.ts`                    | Flood-zone asset contract and point/footprint zone lookup                           |
+| `shared/inspections.ts`              | Ofsted inspection asset contract, labels                                            |
 | `shared/schools.ts`, `shared/bng.ts` | School asset contract; British National Grid → WGS84 conversion                     |
 | `src/map`                            | MapLibre style, camera, hit testing, layer visibility, local labels                 |
 | `src/scene`                          | Independent procedural geometry, Three.js shared-context rendering, selection       |
@@ -87,3 +88,7 @@ Reconciled the existing stage-6 coordinate implementation with the expanded look
 `flood-zones.v1.json` (3 MB, ~0.6 MB gzipped) is fetched once, only when the Flood mode/layer is used or a building panel's Flood zone context is opened. Two MapLibre fill layers draw Zone 2 beneath Zone 3. A building lookup reports separately whether the footprint centre and whether any vertex of its outline fall inside a published zone, so an edge touch is neither hidden nor overstated, and a miss is phrased as "not within the mapped zones", never as safe. The panel repeats that Flood Zones are an area-of-land planning designation (present day, ignoring defences, rivers and sea only), links to the GOV.UK long-term flood risk service for address-level checks, and carries the Environment Agency attribution. Only one mode is active at a time; layer toggles can combine layers, and legends stack.
 
 The nav highlight is derived from what is open: Sold prices or Schools while their panels are open, otherwise the last chosen map mode.
+
+## School inspections
+
+`school-inspections.v1.json` (72 kB) is a separate asset from `schools.v1.json`, joined at runtime by URN, so a failed inspection download leaves the schools usable and the inspection sections say "unavailable" (never "no inspection"). It loads with the schools asset, only when the Schools panel or a building's Nearby schools section is used. Each school can carry up to three records, kept apart because the frameworks are not comparable: the latest report-card inspection (areas and safeguarding standards, no overall grade), the latest earlier-framework graded inspection (overall 1–4 or Not judged, with its areas) and the latest ungraded inspection. Values are published text, escaped on render, and never combined, ordered or coloured by quality. Inspections whose source row says they relate to a different URN (a predecessor before academy conversion, for example) are labelled as relating to an earlier school record. Schools missing from Ofsted's state-funded file (independent schools, for example) say so and are explicitly "not a judgement". Open inspection sections stay open when the schools list re-renders.

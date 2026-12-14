@@ -1,5 +1,17 @@
 # Local handoff — 18 October 2026
 
+## Stage 14 neighbourhood statistics
+
+Three on-demand Census assets cover 217 areas across six tables. Search Woodley Library, open Neighbourhood statistics and expand Households, tenure and car access. Switch to Tilehurst Library and reopen the topic. The share with no vehicle changes from 19.2% to 26.3%. See [source and grouping details](data-sources.md#census-household-context-stage-14). Run `npm run data:neighbourhoods -- --offline` for boundaries and density, then `npm run data:households` and `npm run data:age` with the reviewed bulk archives.
+
+## Stage 13: Ofsted inspection information
+
+`npm run data:ofsted` joins Ofsted's monthly latest-inspections CSV (as at 30 September 2026) to the schools by URN and writes `public/data/school-inspections.v1.json` (72 kB, byte-identical offline rebuilds). Each school entry, in the Schools panel and in a building's Nearby schools, has a collapsed "Inspection information (Ofsted)" section showing the latest report-card inspection, the earlier graded inspection and the latest ungraded inspection separately and as published, with predecessor-school inspections flagged, source dates, and a link to Ofsted's report page. Independent schools (not in the file) say so and "not a judgement". Download failure says "unavailable". No score, ranking or colour coding anywhere.
+
+Verification: 88 TypeScript tests, 3 Python tests and the build pass; all browser tests pass in Chromium and WebKit, including three new Stage 13 cases and the axe scan over the expanded inspection sections. Screenshots under ignored `raw/stage-13-browser/`.
+
+No commit, push or deployment was performed.
+
 ## Stage 12: measured usability
 
 Uncommitted on top of Stage 11. Added `scripts/measure/perf.ts` (`npm run measure`) and [docs/performance.md](performance.md) with live-site load numbers for desktop, fast and slow 4G phone profiles and a WebKit iPhone profile. Installed Playwright WebKit and added `@axe-core/playwright` (dev dependency, pinned). `playwright.config.ts` gains opt-in WebKit projects (`PW_WEBKIT=1`). New `tests/browser/a11y.spec.ts` scans every mode, panel and a fully expanded building panel.
