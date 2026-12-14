@@ -2,30 +2,31 @@ import AxeBuilder from "@axe-core/playwright";
 import { test, expect, type Page } from "@playwright/test";
 
 /** WCAG 2.1 A/AA automated rules. Automation finds only part of the problems; see docs/verification.md. */
-const found: Record<string, unknown>[] = [];
 async function scan(page: Page, label: string) {
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     // The map canvas is exercised by keyboard/search paths; its pixels are not scannable.
     .exclude(".maplibregl-canvas")
     .analyze();
-  for (const v of results.violations)
-    found.push({
-      view: label,
-      rule: v.id,
-      impact: v.impact,
-      nodes: v.nodes.length,
-      targets: v.nodes.slice(0, 4).map((n) => n.target.join(" ")),
-      summary: v.nodes[0].any[0]?.message ?? v.help,
-    });
+  const violations = results.violations.map((violation) => ({
+    rule: violation.id,
+    impact: violation.impact,
+    nodes: violation.nodes.length,
+    targets: violation.nodes.slice(0, 4).map((node) => node.target.join(" ")),
+    summary: violation.nodes[0].any[0]?.message ?? violation.help,
+  }));
+  expect.soft(violations, `axe violations in ${label}`).toEqual([]);
 }
-test.afterEach(() => {
-  expect(found, "axe violations").toEqual([]);
-  found.length = 0;
-});
-test("main views have no automated WCAG A/AA violations", async ({ page }) => {
+
+async function openMap(page: Page) {
   await page.goto("/");
   await expect(page.locator("#map")).toHaveAttribute("data-ready", "true");
+}
+
+test("map controls and legends have no automated WCAG A/AA violations", async ({
+  page,
+}) => {
+  await openMap(page);
   await scan(page, "home");
   await page.getByRole("button", { name: "Map layers", exact: true }).click();
   await scan(page, "layers panel");
@@ -38,6 +39,12 @@ test("main views have no automated WCAG A/AA violations", async ({ page }) => {
   await page.getByRole("button", { name: "Flood", exact: true }).click();
   await expect(page.locator("#flood-legend")).toBeVisible();
   await scan(page, "flood legend");
+});
+
+test("research panels and sources have no automated WCAG A/AA violations", async ({
+  page,
+}) => {
+  await openMap(page);
   await page.getByRole("button", { name: "Schools", exact: true }).click();
   await expect(page.locator("#schools-heading")).toBeVisible();
   await scan(page, "schools panel");
@@ -59,8 +66,7 @@ test("main views have no automated WCAG A/AA violations", async ({ page }) => {
 test("building panel with every context section has no violations", async ({
   page,
 }) => {
-  await page.goto("/");
-  await expect(page.locator("#map")).toHaveAttribute("data-ready", "true");
+  await openMap(page);
   await page.getByRole("combobox").fill("Town Hall");
   await expect(page.getByRole("option").first()).toBeVisible();
   await page.getByRole("combobox").press("ArrowDown");
@@ -81,11 +87,13 @@ test("building panel with every context section has no violations", async ({
     .locator("#schools-context-body details.inspection > summary")
     .first()
     .click();
-  const topics = page.locator("#area-context-body .census-topic > summary");
-  await expect(topics).toHaveCount(4);
+  const topics = page.locator("#area-context .census-topic > summary");
+  await expect(topics).toHaveCount(2);
   for (const summary of await topics.all()) {
     await summary.focus();
     await summary.press("Enter");
   }
+  await expect(page.locator("#households-context-body dl")).toHaveCount(3);
+  await expect(page.locator("#age-context-body dl")).toHaveCount(1);
   await scan(page, "building panel");
 });

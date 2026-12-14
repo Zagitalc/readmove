@@ -8,7 +8,7 @@
 | HM Land Registry Price Paid                                                             | 2025 annual residential subset                                                     | 6,325 real transactions; postcode candidates, partial history                                                                                            |
 | HMLR transaction-to-UPRN                                                                | July + August 2026                                                                 | 246 exact pairs / 245 UPRNs; per-match release evidence, no conflicts observed                                                                           |
 | OS Open UPRN                                                                            | September 2026 release; 14 August snapshot                                         | Coordinates for 246 transactions; 177 in bounds, 69 outside; no building links                                                                           |
-| ONS LSOA (December 2021) BGC V5 + Census 2021 (six tables)                               | 217 LSOAs, retrieved 2026-10-17 and 2026-12-14                           | Area-level population, density, age, housing tenure, household size and vehicle availability on 21 March 2021           |
+| ONS LSOA (December 2021) BGC V5 + Census 2021 (six tables)                               | 217 LSOAs, retrieved October–December 2026                           | Area-level population, density, age, housing tenure, household size and vehicle availability on 21 March 2021           |
 | EA Flood Map for Planning – Flood Zones 2 & 3                                           | Revision 2026-05-20; retrieved 2026-10-18; 2,894 features in the map box           | Area-of-land planning designation (rivers and sea, present day, ignoring defences). Not a property risk; excludes surface water, groundwater, reservoirs |
 | Ofsted state-funded schools management information, latest inspections as at 2026-09-30 | Published 2026-10-16; 21,931 schools; 131 of the 151 mapped schools matched by URN | Report-card, earlier graded and ungraded inspections kept separate as published; no ranking or composite score                                           |
 | DfE Get Information about Schools (GIAS)                                                | Extract 2026-10-18; 151 open establishments in the map box                         | Official names, types, phases, statutory ages and locations. No inspection data; proximity is not eligibility                                            |
@@ -83,23 +83,10 @@ July and August 2026 official monthly files provide 246 exact identifier joins (
 - **Boundaries:** ONS Lower layer Super Output Areas (December 2021) Boundaries EW BGC (V5), ArcGIS item `68515293204e43ca8ab56fa13ae8a547` (modified 11 August 2025). The query selects LSOAs whose boundary intersects `BOUNDS`; boundaries are not clipped. Generalised to 20 m; coordinates are rounded to 5 decimal places (~1 m).
 - **Statistics:** Census 2021 TS001 (Nomis `NM_2021_1`, all usual residents) and TS006 (Nomis `NM_2026_1`, usual residents per km²), requested for exactly those LSOA codes. Density is the published value, not recomputed from generalised boundaries.
 - **Checks:** every boundary needs both values with matching names and status `A`; blank values fail rather than becoming zero; extra codes, duplicates and truncated queries fail. The ignored `raw/neighbourhood/audit.json` compares density computed from generalised boundaries with the published value as a join check (current run: 0.98–1.05, no outliers).
-- **Result:** 217 LSOAs (100 Reading, 86 Wokingham, 27 West Berkshire, 4 South Oxfordshire), 369,760 usual residents, 9,869 coordinates. Repeated offline builds are byte-identical (SHA-256 `57e703fb…c1ce`).
+- **Result:** 217 LSOAs (100 Reading, 86 Wokingham, 27 West Berkshire, 4 South Oxfordshire), 369,760 usual residents, 9,869 coordinates. Repeated offline builds are byte-identical (SHA-256 `21c4e168…0f40`).
 - **Licence:** Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right 2025.
 
 ArcGIS/Nomis responses are API outputs, not fixed files, so later downloads may differ. The importer warns when a source hash differs from the published asset; review the change before replacing it. All values describe 2021 areas on Census Day. They are not current, not a property attribute and not about any resident.
-
-### Stage 14 topic summaries
-
-On 14 December 2026 the importer retrieved four additional Census 2021 tables through the Nomis API. Each source URL, retrieval date and SHA-256 is in the asset’s statistics array. The importer requests measure 20100 for every selected area, including category 0 as the table total.
-
-| Topic | Table and dataset | Published categories used |
-| --- | --- | --- |
-| Age of usual residents | TS007A / NM_2020_1 | Five-year bands grouped as under 15, 15–34, 35–64 and 65+ |
-| Household tenure | TS054 / NM_2072_1 | Owned, shared ownership, social rent, private rent and rent free (1001–1004 and 8). Excludes overlapping subtotals. |
-| Household size | TS017 / NM_2037_1 | One, two, three and four or more people (2–9) |
-| Household car or van availability | TS045 / NM_2063_1 | None, one and two or more vehicles (1–4). Availability includes access to a vehicle regardless of ownership. |
-
-Each input cell must match the area code, name, year, category and status. Missing or duplicate cells and invalid counts stop the import. Each breakdown must sum to its own positive total. Readmove calculates the displayed shares from those counts and rounds to one decimal place. Published totals can differ between tables. Reading 009B has 643 households in TS017 and 642 in TS045. Both describe the whole area.
 
 ## Schools (implemented)
 
@@ -141,3 +128,62 @@ The extract is a snapshot of an updating dataset; later changes are not reflecte
 - **Links:** each school links to its Ofsted reports page, rewritten from the file's `ofsted.gov.uk` link to the HTTPS `reports.ofsted.gov.uk` path (other hosts or URN mismatches fail the build).
 - **Licence:** Contains public sector information published by Ofsted, licensed under the Open Government Licence v3.0.
 - **Currency:** management information covers inspections completed and published by the as-at date and is refreshed monthly; the school's published inspection report is the definitive record. Repeated offline builds are byte-identical (SHA-256 `3048d539…cda5`).
+
+### Census household context (Stage 14)
+
+The selected-place panel can show housing tenure (TS054), household size (TS017) and car or van availability (TS045) on 21 March 2021. These are ONS Census 2021
+household tables distributed by [Nomis](https://www.nomisweb.co.uk/sources/census_2021_bulk).
+The asset joins exact December 2021 LSOA codes to the same 217 areas as the
+population and density layer. Percentages use the total in their own source
+table. Nomis notes that disclosure control can cause small differences between
+tables and between totals and their component counts.
+
+To reproduce, place the official `census2021-ts017.zip`, `census2021-ts054.zip` and `census2021-ts045.zip`
+downloads in ignored `raw/neighbourhood/` and run `npm run data:households`.
+The importer verifies reviewed archive hashes and reads only the LSOA members.
+The 14 December 2026 extract groups household size as one, two, three and four or more people.
+The zero-person category was zero throughout the 217 areas. Vehicle availability groups
+households into none, one and two or more cars or vans. Each table must reconcile
+to its own total before publication. A mismatch stops the import for review.
+The bundled `public/data/households.v1.json` contains the source receipts, counts
+and dates. It loads only when the household section opens. The figures refer to
+the entire LSOA, and Census 2021 provides a dated snapshot.
+
+### Census age context (Stage 15)
+
+The selected-place panel groups [Nomis TS007A](https://www.nomisweb.co.uk/datasets/c2021ts007a)
+five-year Census bands into ages 0–14, 15–24, 25–44, 45–64 and 65 or over.
+It uses the TS007A total of all usual residents in each December 2021 LSOA as
+the denominator. TS001 population totals can differ because of Census
+disclosure control. The reference date is 21 March 2021.
+
+Place the official `census2021-ts007a.zip` download in ignored
+`raw/neighbourhood/` and run `npm run data:age`. The importer verifies the
+reviewed archive hash and exact 217-area coverage. The bundled
+`public/data/age.v1.json` loads when someone opens **Age of residents**.
+
+### Surface water planning extents (Stage 17)
+
+The separate **Surface water** layer uses the Environment Agency's
+[Flood Map for Planning present-day surface water extents](https://environment.data.gov.uk/dataset/c853dc8c-9371-4a8f-99ea-a1daa023945e).
+The service styles are dated 10 November 2026, and the WMS image was retrieved
+26 November 2026. It shows the three modelled annual exceedance scenarios
+(3.3%, 1%, and 0.1%). These describe land extents. Use the official
+[long-term flood risk check](https://check-long-term-flood-risk.service.gov.uk/)
+for an address. This overlay does not score a selected point or building.
+
+- **Service:** `https://environment.data.gov.uk/geoservices/datasets/c853dc8c-9371-4a8f-99ea-a1daa023945e/wms`.
+- **WMS request:** 1.3.0 GetMap; CRS EPSG:3857; BBOX
+  `-120225.050057,6690572.319792,-93508.372266,6710219.083221`; width 2048,
+  height 1506; image/png, transparent; layers
+  `Surface_Water_Spatial_Planning_1in100_1in1000,Surface_Water_Spatial_Planning_1in30`
+  in that order, with respective style names ending in `_10_11_2026`.
+- **Reviewed PNG SHA-256:** `658587ae099738f8ed6e3ef066ab425bb4df84cfa441ec498eef8dea22a9c157`.
+  Keep the reviewed response at ignored `raw/surface-water/present-day.png`.
+  With Python Pillow installed, `npm run data:surface-water` verifies the hash
+  and converts to lossless WebP, checking that the decoded RGBA pixels match.
+  The bundled WebP SHA-256 is `0a1443487dc5d32ce64a45a07004fc5faaa2c3579445b774c1241d7d1d98aa06`.
+  The rendering is roughly 8 m per pixel locally, so the layer is an overview
+  even at building zoom. The client requests only the local file, on demand.
+- **Licence:** Open Government Licence. © Environment Agency copyright and/or
+  database right 2025. All rights reserved.

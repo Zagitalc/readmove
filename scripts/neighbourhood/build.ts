@@ -30,7 +30,7 @@ const collectionSchema = z.object({
   features: z.array(featureSchema),
   exceededTransferLimit: z.boolean().optional(),
 });
-export const rowSchema = z.object({
+const rowSchema = z.object({
   DATE: z.literal("2021"),
   GEOGRAPHY_CODE: z.string(),
   GEOGRAPHY_NAME: z.string(),

@@ -8,11 +8,11 @@ B. **Comparable exploration:** refine distance/date/type/category controls, add 
 
 C. **Exact property matches:** legitimate free identifier sources, retaining unresolved and ambiguous cases. Keep UPRNs distinct from building footprints, especially flats.
 
-D. **ONS context:** Stage 9 bundles official 2021 LSOA boundaries with Census 2021 usual residents and published density, recording editions, dates and denominators. Stage 14 adds age, housing tenure, household size and vehicle availability with table-specific totals. An area panel for map clicks outside buildings remains open.
+D. **ONS context:** Stage 9 bundles official 2021 LSOA boundaries with Census 2021 usual residents and published density, recording editions, dates and denominators. Stage 13 added area selection from the map. Stage 14 adds Census household totals, household size, tenure and car or van availability with explicit denominators. Stage 15 adds the Census age distribution from TS007A.
 
-E. **Schools:** Stage 10 publishes DfE locations with a searchable panel and nearest-schools context; Stage 13 adds Ofsted inspection information per school, by framework and with predecessor inspections flagged, with no composite score. Next: a monthly refresh path for the Ofsted file, and independent-school inspection sources if their licence allows. Proximity does not imply admission eligibility.
+E. **Schools:** Stage 10 publishes DfE locations with a searchable panel and nearest-schools context; The school panel includes Ofsted inspection information per school, by framework and with predecessor inspections flagged, with no composite score. Next: a monthly refresh path for the Ofsted file, and independent-school inspection sources if their licence allows. Proximity does not imply admission eligibility.
 
-F. **Environment:** Stage 11 adds Environment Agency Flood Zones 2 and 3 (rivers and sea) as area context without property-specific risk scores. Next: separately labelled surface-water extents if their licence and scale suit, and climate-change zones as a distinct, dated layer.
+F. **Environment:** Stage 11 adds Environment Agency Flood Zones 2 and 3 (rivers and sea) as area context without property-specific risk scores. Stage 17 adds a separately labelled present-day surface-water map. Climate-change extents remain a distinct future layer.
 
 G. **Architecture:** improved procedural residential roofs/materials. Selective licensed GLBs later, with distance-based loading and measured budgets.
 
@@ -30,6 +30,11 @@ Stage 11 adds Environment Agency flood zones and fixes the nav highlight for Sol
 
 Stage 12 records the first measurements: slow-4G phones reach a usable map in about 10 s and the optional flood layer adds about 5 s; WebKit passes the whole suite; the automated accessibility scan is clean after a contrast fix.
 
-Stage 13 adds Ofsted inspection information to the schools. Remaining: monthly refreshes (data, schools and inspections), surface-water flood context (F), and real-device checks (H).
+## Stage 13 — research a place on one map
 
-Stage 14 covers four additional Census topics in the existing building panel for all 217 areas. Stage 15 will assess surface-water flood data, licensing and map scale.
+Search for a building or named place, or select an open spot on the map. The
+selected location anchors one detail panel with Census statistics, school
+locations, river and sea flood zones, and nearby sold prices. Sales and schools
+can expand to the full map area and return to the original selection. Population
+density and flood zones are map overlays. Nearby sales are based on distance to
+verified sale points; building-to-transaction joins remain open.

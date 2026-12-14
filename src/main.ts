@@ -1,7 +1,12 @@
 import "./style.css";
-import { centre } from "../shared/geo";
-import type { Building } from "../shared/types";
+import { centre, inBounds } from "../shared/geo";
+import type { Building, Position } from "../shared/types";
+import { REGION } from "../shared/config";
 import type { ComparableFilters } from "./property/comparables";
+import {
+  SURFACE_WATER_DATASET,
+  SURFACE_WATER_REVISION,
+} from "./map/surface-water";
 import { MapController, type Layers } from "./map/controller";
 import {
   buildingTitle,
@@ -11,26 +16,31 @@ import {
   parseGeography,
 } from "./property/data";
 import {
+  renderAgeContext,
   renderAreaContext,
+  renderHouseholdContext,
   renderFloodContext,
   renderSchoolsContext,
   renderComparison,
   renderDetails,
+  renderMapPlace,
   provenanceHtml,
 } from "./ui/details";
 import { loadNeighbourhoods, neighbourhoodAt } from "./neighbourhood/areas";
+import { loadAge } from "./neighbourhood/age";
+import { loadHouseholds } from "./neighbourhood/households";
 import type { Neighbourhoods } from "../shared/neighbourhoods";
 import { connectSearch } from "./ui/search";
 import { escapeHtml, icon, notice, shell } from "./ui/shell";
 
 import { SalePoints } from "./map/sale-points";
-import { connectSoldPrices } from "./ui/sold-prices";
+import { connectSoldPrices, type ResearchPlace } from "./ui/sold-prices";
 import { connectSchools } from "./ui/schools";
 import { loadSchools, nearbySchools } from "./schools/schools";
 import { loadInspections } from "./schools/inspections";
 import type { InspectionState } from "./ui/inspections";
 import { loadFlood } from "./flood/flood";
-import { footprintFlood, type Flood } from "../shared/flood";
+import { floodZoneAt, footprintFlood, type Flood } from "../shared/flood";
 import type { Schools } from "../shared/schools";
 
 shell();
@@ -55,6 +65,10 @@ async function start(): Promise<void> {
   let selected: Building | undefined,
     tab: "building" | "sales" = "building",
     sampleEnabled = false;
+  let place: ResearchPlace | undefined;
+  let returnCamera:
+    | { center: Position; zoom: number; pitch: number; bearing: number }
+    | undefined;
   const salesFilters: ComparableFilters = {
     radiusMetres: 500,
     maxAgeMonths: 60,
@@ -72,6 +86,7 @@ async function start(): Promise<void> {
     neighbourhood: false,
     schools: false,
     flood: false,
+    "surface-water": false,
     labels: true,
   };
   const controller = new MapController(geography, (id) => select(id, false));
@@ -105,72 +120,115 @@ async function start(): Promise<void> {
   );
 
   const salePoints = new SalePoints(controller.map);
-  const soldPrices = connectSoldPrices(() => {
-    closePanels();
-    intro.hidden = true;
-  }, salePoints);
-
-  const schoolsPanel = connectSchools(
-    () => {
-      closePanels(false);
-      intro.hidden = true;
-    },
-    {
-      onSelect: (school) => controller.highlightSchool(school, !!school),
-      onData: (data) => {
-        schools = data;
-        controller.showSchools(data);
-      },
-    },
+  const soldPrices = connectSoldPrices(
+    () => openTool("sales"),
+    salePoints,
+    restorePlace,
   );
-  controller.onSchool = (urn) => {
-    if (!schools) return;
-    layers.schools = true;
-    schoolsPanel.select(urn);
+  const schoolsPanel = connectSchools(() => openTool("schools"), {
+    onSelect: (school) => controller.highlightSchool(school, !!school),
+    onData: (data) => {
+      schools = data;
+      controller.showSchools(data);
+    },
+    returnToPlace: restorePlace,
+  });
+  controller.onSchool = (urn) => void schoolsPanel.select(urn, place);
+  controller.onPlace = (position) => {
+    if (inBounds(position, REGION.bounds))
+      selectPlace("Selected location", position);
   };
 
-  function closePanels(restoreIntro = true): void {
-    schoolsPanel.close();
-    soldPrices.close();
+  function openTool(tool: "sales" | "schools" | "comparison"): void {
+    if (place && !returnCamera) {
+      const map = controller.map;
+      returnCamera = {
+        center: map.getCenter().toArray(),
+        zoom: map.getZoom(),
+        pitch: map.getPitch(),
+        bearing: map.getBearing(),
+      };
+    }
+    if (tool !== "schools") schoolsPanel.close();
+    if (tool !== "sales") soldPrices.close();
     selectionRequest++;
     details.removeAttribute("aria-busy");
     details.hidden = true;
     comparison.hidden = true;
-    intro.hidden = !restoreIntro;
-    selected = undefined;
-    controller.select(undefined);
+    intro.hidden = true;
     controller.showComparables([], select);
   }
+  function closePanels(): void {
+    openTool("comparison");
+    intro.hidden = false;
+    selected = undefined;
+    place = undefined;
+    returnCamera = undefined;
+    controller.select(undefined);
+    controller.markPlace();
+  }
+  function restorePlace(): boolean {
+    if (!place) {
+      intro.hidden = true;
+      return false;
+    }
+    const opened = [
+      ...details.querySelectorAll<HTMLDetailsElement>("details[open]"),
+    ]
+      .map((section) => section.id)
+      .filter(Boolean);
+    const scroll = details.querySelector("#place-body")?.scrollTop ?? 0;
+    const camera = returnCamera;
+    returnCamera = undefined;
+    showDetail();
+    for (const id of opened) {
+      const section = document.getElementById(id);
+      if (section instanceof HTMLDetailsElement) section.open = true;
+    }
+    element("#place-body").scrollTop = scroll;
+    if (camera) controller.map.jumpTo(camera);
+    element("#property-heading").focus({ preventScroll: true });
+    return true;
+  }
+  function selectPlace(name: string, position: Position, fly = false): void {
+    closePanels();
+    place = { name, position };
+    controller.markPlace(position);
+    if (fly) controller.focus(position);
+    showDetail();
+    element("#property-heading").focus({ preventScroll: true });
+  }
   function showDetail(): void {
-    if (!selected) return;
+    if (!place) return;
     schoolsPanel.close();
     soldPrices.close();
-    details.innerHTML = renderDetails(
-      selected,
-      geography,
-      demo,
-      sampleEnabled,
-      tab,
-      saved.has(selected.id),
-      salesFilters,
+    if (!selected) {
+      const [lon, lat] = place.position;
+      framePlace(
+        renderMapPlace(place.name, `${lat.toFixed(5)}°, ${lon.toFixed(5)}°`),
+      );
+      showPlaceContext();
+      return;
+    }
+    framePlace(
+      renderDetails(
+        selected,
+        geography,
+        demo,
+        sampleEnabled,
+        tab,
+        saved.has(selected.id),
+        salesFilters,
+      ),
+      "Close building details",
     );
-    details.hidden = false;
-    comparison.hidden = true;
-    intro.hidden = true;
-    fillAreaContext(selected);
-    fillSchoolsContext(selected);
-    fillFloodContext(selected);
-    element("#details-close").onclick = () => {
-      closePanels();
-      element("#search").focus();
-    };
+    showPlaceContext();
     details
       .querySelectorAll<HTMLButtonElement>("[data-tab]")
       .forEach((button) => {
         button.onclick = () => {
           tab = button.dataset.tab as typeof tab;
           showDetail();
-          details.scrollTop = 0;
           element<HTMLButtonElement>(`[data-tab="${tab}"]`).focus();
         };
       });
@@ -234,114 +292,119 @@ async function start(): Promise<void> {
       select,
     );
   }
+  function framePlace(
+    content: string,
+    closeLabel = "Close place details",
+  ): void {
+    details.innerHTML = `<div class="sold-toolbar"><span>Selected place</span><button id="details-close" aria-label="${closeLabel}">${icon("close")}</button></div><div class="sold-body" id="place-body">${content}</div>`;
+  }
+
+  function showPlaceContext(): void {
+    details.hidden = false;
+    comparison.hidden = true;
+    intro.hidden = true;
+    element("#details-close").onclick = () => {
+      closePanels();
+      element("#search").focus();
+    };
+    element("#place-sales").onclick = () => void soldPrices.open(place);
+    element("#place-schools").onclick = () => {
+      layers.schools = true;
+      applyLayers();
+      void schoolsPanel.open(place);
+    };
+    const surfaceWater = details.querySelector<HTMLButtonElement>(
+      "#place-surface-water",
+    );
+    if (surfaceWater) {
+      surfaceWater.setAttribute(
+        "aria-pressed",
+        String(layers["surface-water"]),
+      );
+      surfaceWater.onclick = () => {
+        setOverlay("surface-water", !layers["surface-water"]);
+        applyLayers();
+      };
+    }
+    fillPlaceContext(place!.position, selected);
+  }
+
   let neighbourhoods: Neighbourhoods | undefined;
   let schools: Schools | undefined;
   let flood: Flood | undefined;
-  let inspectionState: InspectionState = { status: "loading" };
-  function fillAreaContext(building: Building): void {
-    const body = details.querySelector<HTMLElement>("#area-context-body");
-    if (!body) return;
-    const fill = (data: Neighbourhoods) => {
-      body.innerHTML = renderAreaContext({
-        status: "ready",
+  function fillPlaceContext(position: Position, building?: Building): void {
+    connectContext("area", renderAreaContext, async () => {
+      const data = (neighbourhoods ??= await loadNeighbourhoods());
+      return {
+        status: "ready" as const,
         data,
-        area: neighbourhoodAt(centre(building.rings), data),
-      });
-    };
-    if (neighbourhoods) return fill(neighbourhoods);
-    // Only fetch the area asset once someone asks for area context.
-    const section = details.querySelector<HTMLDetailsElement>("#area-context")!;
-    if (!section.open) {
-      section.addEventListener("toggle", () => fillAreaContext(building), {
-        once: true,
-      });
-      return;
-    }
-    loadNeighbourhoods().then(
-      (data) => {
-        neighbourhoods = data;
-        // The panel may have moved on to another building while loading.
-        if (selected === building && body.isConnected) fill(data);
-      },
-      () => {
-        if (body.isConnected)
-          body.innerHTML = renderAreaContext({ status: "error" });
-      },
-    );
-  }
-  function fillSchoolsContext(building: Building): void {
-    const section =
-      details.querySelector<HTMLDetailsElement>("#schools-context");
-    const body = details.querySelector<HTMLElement>("#schools-context-body");
-    if (!section || !body) return;
-    const fill = (data: Schools, inspections: InspectionState) => {
-      body.innerHTML = renderSchoolsContext({
-        status: "ready",
-        data,
-        nearby: nearbySchools(centre(building.rings), data.schools, 1500, 5),
-        radius: 1500,
-        inspections,
-      });
-    };
-    const load = () => {
-      if (schools && inspectionState.status !== "loading")
-        return fill(schools, inspectionState);
-      body.innerHTML = renderSchoolsContext({ status: "loading" });
-      Promise.all([
-        loadSchools(),
-        // A failed inspection download must not hide the schools themselves.
+        area: neighbourhoodAt(position, data),
+      };
+    });
+    connectContext("households", renderHouseholdContext, async () => {
+      const data = (neighbourhoods ??= await loadNeighbourhoods());
+      const area = neighbourhoodAt(position, data);
+      const counts = area
+        ? (await loadHouseholds()).areas[area.code]
+        : undefined;
+      return { status: "ready" as const, counts };
+    });
+    connectContext("age", renderAgeContext, async () => {
+      const data = (neighbourhoods ??= await loadNeighbourhoods());
+      const area = neighbourhoodAt(position, data);
+      const counts = area ? (await loadAge()).areas[area.code] : undefined;
+      return { status: "ready" as const, counts };
+    });
+    connectContext("schools", renderSchoolsContext, async () => {
+      const [data, inspections] = await Promise.all([
+        schools ?? loadSchools(),
         loadInspections().then(
           (data): InspectionState => ({ status: "ready", data }),
           (): InspectionState => ({ status: "unavailable" }),
         ),
-      ]).then(
-        ([data, inspected]) => {
-          schools = data;
-          inspectionState = inspected;
-          if (selected === building && body.isConnected) fill(data, inspected);
-        },
-        () => {
-          if (body.isConnected)
-            body.innerHTML = renderSchoolsContext({ status: "error" });
-        },
-      );
-    };
-    // The asset is fetched only when someone opens the section.
-    if (section.open) load();
-    else section.addEventListener("toggle", () => section.open && load());
-  }
-  function fillFloodContext(building: Building): void {
-    const section = details.querySelector<HTMLDetailsElement>("#flood-context");
-    const body = details.querySelector<HTMLElement>("#flood-context-body");
-    if (!section || !body) return;
-    const fill = (data: Flood) => {
-      body.innerHTML = renderFloodContext({
-        status: "ready",
+      ]);
+      schools = data;
+      return {
+        status: "ready" as const,
         data,
-        result: footprintFlood(
-          centre(building.rings),
-          building.rings[0],
-          data.areas,
-        ),
-      });
-    };
-    const load = () => {
-      if (flood) return fill(flood);
-      body.innerHTML = renderFloodContext({ status: "loading" });
-      loadFlood().then(
-        (data) => {
-          flood = data;
-          if (selected === building && body.isConnected) fill(data);
-        },
-        () => {
-          if (body.isConnected)
-            body.innerHTML = renderFloodContext({ status: "error" });
-        },
-      );
-    };
-    // The 3 MB asset is fetched only when someone opens the section.
-    if (section.open) load();
-    else section.addEventListener("toggle", () => section.open && load());
+        inspections,
+        nearby: nearbySchools(position, data.schools, 1500, 5),
+        radius: 1500,
+      };
+    });
+    connectContext("flood", renderFloodContext, async () => {
+      const data = (flood ??= await loadFlood());
+      const result = building
+        ? footprintFlood(position, building.rings[0], data.areas)
+        : { centre: floodZoneAt(position, data.areas) };
+      return { status: "ready" as const, data, result, pointOnly: !building };
+    });
+  }
+
+  function connectContext<T>(
+    key: string,
+    render: (state: T | { status: "loading" | "error" }) => string,
+    load: () => Promise<T>,
+  ): void {
+    const section = details.querySelector<HTMLDetailsElement>(
+      `#${key}-context`,
+    );
+    const body = details.querySelector<HTMLElement>(`#${key}-context-body`);
+    if (!section || !body) return;
+    let state: "idle" | "loading" | "ready" = "idle";
+    section.addEventListener("toggle", async () => {
+      if (!section.open || state !== "idle") return;
+      state = "loading";
+      body.innerHTML = render({ status: "loading" });
+      try {
+        const result = await load();
+        state = "ready";
+        if (body.isConnected) body.innerHTML = render(result);
+      } catch {
+        state = "idle";
+        if (body.isConnected) body.innerHTML = render({ status: "error" });
+      }
+    });
   }
   async function showAreaLayer(): Promise<void> {
     try {
@@ -366,9 +429,14 @@ async function start(): Promise<void> {
         return;
       }
       selected = building;
+      place = {
+        name: buildingTitle(building),
+        position: centre(building.rings),
+      };
+      returnCamera = undefined;
+      controller.markPlace();
       controller.select(building, fly);
       showDetail();
-      details.scrollTop = 0;
       element("#property-heading").focus({ preventScroll: true });
     } catch {
       if (request === selectionRequest)
@@ -385,8 +453,7 @@ async function start(): Promise<void> {
     select(demo.buildingId);
   }
   function showComparison(): void {
-    schoolsPanel.close();
-    soldPrices.close();
+    openTool("comparison");
     comparison.innerHTML = renderComparison(
       [...saved].map((id) => savedRecords.get(id)!),
     );
@@ -395,7 +462,7 @@ async function start(): Promise<void> {
     intro.hidden = true;
     controller.showComparables([], select);
     element("#comparison-close").onclick = () => {
-      if (selected) showDetail();
+      if (place) restorePlace();
       else closePanels();
       element("#compare-open").focus();
     };
@@ -428,13 +495,16 @@ async function start(): Promise<void> {
       tab = "building";
       select(id);
     },
-    (place) => {
-      closePanels();
-      controller.focus(place.position);
-      notice(place.name);
-    },
+    (place) => selectPlace(place.name, place.position, true),
     () => openExample(),
   );
+
+  const overlays = ["neighbourhood", "flood", "surface-water"] as const;
+  type Overlay = (typeof overlays)[number];
+  function setOverlay(key: Overlay, visible: boolean): void {
+    if (visible) for (const other of overlays) layers[other] = other === key;
+    else layers[key] = false;
+  }
 
   function applyLayers(): void {
     controller.layers(layers);
@@ -445,6 +515,11 @@ async function start(): Promise<void> {
     if (layers.schools) void showSchoolLayer();
     element("#flood-legend").hidden = !layers.flood;
     if (layers.flood) void showFloodLayer();
+    element("#surface-water-legend").hidden = !layers["surface-water"];
+    details
+      .querySelector("#place-surface-water")
+      ?.setAttribute("aria-pressed", String(layers["surface-water"]));
+    syncNav();
   }
   async function showFloodLayer(): Promise<void> {
     try {
@@ -472,61 +547,72 @@ async function start(): Promise<void> {
   };
   for (const key of Object.keys(layers) as (keyof Layers)[])
     element<HTMLInputElement>(`#layer-${key}`).onchange = (event) => {
-      layers[key] = (event.target as HTMLInputElement).checked;
+      const checked = (event.target as HTMLInputElement).checked;
+      if (key === "neighbourhood" || key === "flood" || key === "surface-water")
+        setOverlay(key, checked);
+      else layers[key] = checked;
       applyLayers();
     };
-  // The highlighted nav item follows what is actually open: Sold prices or Schools
-  // while their panels are open, otherwise the last chosen map mode.
-  let baseMode = "explore";
   const modeButtons =
     document.querySelectorAll<HTMLButtonElement>("[data-mode]");
   const soldButton = element<HTMLButtonElement>("#sold-open");
   const schoolsButton = element<HTMLButtonElement>("#schools-open");
-  const isOpenButton = (button: HTMLElement) =>
-    button.getAttribute("aria-expanded") === "true";
+  soldButton.onclick = () => {
+    if (soldPrices.isOpen()) {
+      soldPrices.close();
+      restorePlace();
+    } else void soldPrices.open(place);
+  };
   function syncNav(): void {
-    const sold = isOpenButton(soldButton);
-    const active = sold
-      ? "sold"
-      : isOpenButton(schoolsButton)
-        ? "schools"
-        : baseMode;
-    modeButtons.forEach((button) =>
-      button.setAttribute(
-        "aria-pressed",
-        String(button.dataset.mode === active),
+    element('[data-mode="explore"]').setAttribute(
+      "aria-pressed",
+      String(
+        !soldPrices.isOpen() &&
+          !schoolsPanel.isOpen() &&
+          !layers.neighbourhood &&
+          !layers.flood &&
+          !layers["surface-water"],
       ),
     );
-    soldButton.setAttribute("aria-pressed", String(sold));
+    element('[data-mode="neighbourhood"]').setAttribute(
+      "aria-pressed",
+      String(layers.neighbourhood),
+    );
+    element('[data-mode="flood"]').setAttribute(
+      "aria-pressed",
+      String(layers.flood),
+    );
+    schoolsButton.setAttribute("aria-pressed", String(schoolsPanel.isOpen()));
+    soldButton.setAttribute("aria-pressed", String(soldPrices.isOpen()));
   }
-  new MutationObserver(syncNav).observe(soldButton, {
-    attributes: true,
-    attributeFilter: ["aria-expanded"],
-  });
-  new MutationObserver(syncNav).observe(schoolsButton, {
-    attributes: true,
-    attributeFilter: ["aria-expanded"],
-  });
+  const observer = new MutationObserver(syncNav);
+  for (const button of [soldButton, schoolsButton])
+    observer.observe(button, {
+      attributes: true,
+      attributeFilter: ["aria-expanded"],
+    });
   modeButtons.forEach((button) => {
     button.onclick = () => {
-      const mode = button.dataset.mode!;
-      if (mode !== "schools") baseMode = mode;
-      layers.buildings = true;
-      layers.neighbourhood = mode === "neighbourhood";
-      layers.schools = mode === "schools";
-      layers.flood = mode === "flood";
+      const mode = button.dataset.mode;
+      if (mode === "explore") {
+        for (const overlay of overlays) layers[overlay] = false;
+        layers.schools = false;
+        if (place) restorePlace();
+        else closePanels();
+      } else if (mode === "schools") {
+        if (schoolsPanel.isOpen()) {
+          schoolsPanel.close();
+          restorePlace();
+        } else {
+          layers.schools = true;
+          void schoolsPanel.open(place);
+        }
+      } else if (mode === "flood") {
+        setOverlay("flood", !layers.flood);
+      } else if (mode === "neighbourhood") {
+        setOverlay("neighbourhood", !layers.neighbourhood);
+      }
       applyLayers();
-      if (layers.schools) void schoolsPanel.open();
-      else schoolsPanel.close();
-      syncNav();
-      if (mode === "property")
-        notice(
-          "Select a building or search a mapped address. Try the example for sample sales.",
-        );
-      if (layers.neighbourhood)
-        notice(
-          "Census 2021 population density by LSOA. Area-level figures, not individual homes.",
-        );
     };
   });
   syncNav();
@@ -569,12 +655,13 @@ async function start(): Promise<void> {
     <h3>Real geography</h3><p>${geography.buildingCount.toLocaleString("en-GB")} OpenStreetMap building footprints, roads, water and railways in a bounded greater Reading snapshot. Redistributed from Mini Reading’s ODbL dataset; this is a separate application.</p>${provenanceHtml(geography.provenance)}
     <h3>Illustrative architecture</h3><p>Height uses mapped measurements, mapped storeys, or a deterministic estimate. The panel tells you which. Residential roofs, windows and materials are procedural, not a reconstruction. Flat ground; no surveyed terrain or property boundaries.</p>
     <h3>Clearly marked fixtures</h3><p>Example sale prices, transaction dates and property links are fictional. No fixture is a statement about a real resident or property.</p>
-    <h3>Neighbourhood statistics</h3><p>217 official December 2021 Lower layer Super Output Areas (ONS BGC V5, generalised to 20 m) that intersect the map, with Census 2021 usual residents (TS001) and published population density (TS006) for 21 March 2021. Figures describe whole areas, never an individual home or resident. Boundaries are generalised, so edges are approximate. Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right 2025. <a href="/data/neighbourhoods.v1.json">Sources, editions and checksums ↗</a></p>
+    <h3>Neighbourhood statistics</h3><p>217 official December 2021 Lower layer Super Output Areas (ONS BGC V5, generalised to 20 m) that intersect the map, with Census 2021 usual residents (TS001) and published population density (TS006) for 21 March 2021. The Household context section adds household size (TS017), tenure (TS054) and car or van availability (TS045) for those same areas. <a href="/data/households.v1.json">Household table sources and checksums ↗</a>. Age bands group published TS007A counts for the same LSOAs. <a href="/data/age.v1.json">Age table source and checksum ↗</a>. Figures describe whole areas, never an individual home or resident. Boundaries are generalised, so edges are approximate. Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right 2025. <a href="/data/neighbourhoods.v1.json">Sources, editions and checksums ↗</a></p>
     <h3>Official sold prices</h3><p>6,325 residential transactions in selected Reading-area postcode districts. Partial history; postcode coverage is not exact map coverage. No sale is yet linked to a map building. Source file updated 28 September 2026. Contains HM Land Registry data © Crown copyright and database right 2026. This data is licensed under the Open Government Licence v3.0. <a href="https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads#using-or-publishing-our-price-paid-data" target="_blank" rel="noopener">Source and address-data terms ↗</a></p>
     <h3>Verified sale points</h3><p>July and August 2026 official HMLR lookups match 246 transactions. OS Open UPRN September 2026 (extracted 14 August 2026) locates all 246; 177 are inside the map bounds. Points do not establish OSM building identity or property boundaries. UPRNs contain OS data © Crown copyright and database rights 2026. Contains Ordnance Survey data © Crown copyright and database right 2026. Licensed under OGL v3.0. <a href="/data/sale-locations.v2.json">Sources, match evidence and checksums ↗</a></p>
     <h3>Schools</h3><p>Open establishments in the map area from the Department for Education’s Get Information about Schools register (extract 18 October 2026), shown at their published locations converted to latitude/longitude (about 5 m). Distances are straight-line, not routes, catchments or admission eligibility. Contains public sector information licensed under the Open Government Licence v3.0. <a href="/data/schools.v1.json">Sources and checksum ↗</a></p>
     <h3>School inspections</h3><p>Ofsted’s state-funded schools management information (latest inspections as at 30 September 2026, published 16 October 2026), joined to schools by URN. Report-card inspections, earlier graded inspections and ungraded inspections are shown separately as published, never combined into a score or ranking, and are not comparable with one another. Inspections of a predecessor school are labelled. Independent schools are not in this file. The school’s published report is the definitive record. Contains public sector information published by Ofsted, licensed under the Open Government Licence v3.0. <a href="/data/school-inspections.v1.json">Sources and checksum ↗</a></p>
     <h3>Flood zones</h3><p>Environment Agency Flood Map for Planning, Flood Zones 2 and 3 for rivers and the sea (dataset revision 20 May 2026, retrieved 18 October 2026): present-day extents that ignore flood defences. They are a planning designation for areas of land, not a flood risk rating for any property, and they exclude surface water, groundwater and reservoirs. Polygons are clipped to the map and simplified to within 4 m, so edges are approximate. © Environment Agency copyright and/or database right 2025. All rights reserved. Licensed under the Open Government Licence. <a href="/data/flood-zones.v1.json">Sources, processing and checksums ↗</a> · <a href="https://check-long-term-flood-risk.service.gov.uk/" target="_blank" rel="noopener">Check a property’s long-term flood risk ↗</a></p>
+    <h3>Surface water</h3><p>Environment Agency present-day planning extents (revision ${SURFACE_WATER_REVISION}), shown as a fixed-resolution map snapshot. The annual chances describe modelled extents for areas of land. For an address, use the official long-term flood risk service. <a href="${SURFACE_WATER_DATASET}" target="_blank" rel="noopener">Surface water source ↗</a></p>
     <h3>Not connected yet</h3><p>Verified building associations, EPCs and further Census topics.</p>
     <p class="fine-note">No tracking, resident profiles, portal scraping or external map requests. Geography: ODbL 1.0. App: MIT. <a href="/data/provenance.json" target="_blank" rel="noopener">Dataset manifest ↗</a></p>`;
   element("#about").onclick = () => dialog.showModal();
@@ -589,9 +676,20 @@ async function start(): Promise<void> {
     element("#layers-panel").hidden = true;
     element("#layers-button").setAttribute("aria-expanded", "false");
     const wasSoldOpen = soldPrices.isOpen();
-    if (!details.hidden || !comparison.hidden || wasSoldOpen) {
+    const wasSchoolsOpen = schoolsPanel.isOpen();
+    if (wasSoldOpen || wasSchoolsOpen || !comparison.hidden) {
+      const opener = wasSoldOpen
+        ? "#sold-open"
+        : wasSchoolsOpen
+          ? "#schools-open"
+          : "#compare-open";
+      if (!restorePlace()) {
+        closePanels();
+        element(opener).focus();
+      }
+    } else if (!details.hidden) {
       closePanels();
-      if (wasSoldOpen) element("#sold-open").focus();
+      element("#search").focus();
     }
   });
   window.addEventListener(
@@ -625,6 +723,15 @@ async function start(): Promise<void> {
             "neighbourhood-fill",
             "visibility",
           ),
+          surfaceWaterVisible: controller.map.getLayer("surface-water")
+            ? (controller.map.getLayoutProperty(
+                "surface-water",
+                "visibility",
+              ) ?? "visible")
+            : "none",
+          surfaceWaterLoaded: controller.map.getSource("surface-water")
+            ? controller.map.isSourceLoaded("surface-water")
+            : false,
           floodLoaded: flood?.areas.length ?? 0,
           floodVisible: controller.map.getLayoutProperty(
             "flood-fz3",

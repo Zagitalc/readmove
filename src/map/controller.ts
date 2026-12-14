@@ -11,6 +11,7 @@ import type { Flood } from "../../shared/flood";
 import type { School, Schools } from "../../shared/schools";
 import { BuildingLayer } from "../scene/layer";
 import { mapStyle, buildingFeatures } from "./style";
+import { surfaceWaterSource } from "./surface-water";
 import { BuildingRepository } from "./repository";
 
 maplibre.setWorkerUrl(workerUrl);
@@ -19,6 +20,7 @@ export interface Layers {
   neighbourhood: boolean;
   schools: boolean;
   flood: boolean;
+  "surface-water": boolean;
   labels: boolean;
 }
 export class MapController {
@@ -28,6 +30,8 @@ export class MapController {
   private labels: maplibre.Marker[] = [];
   private comparables: maplibre.Marker[] = [];
   private selected?: string;
+  private placeMarker?: maplibre.Marker;
+  onPlace?: (position: Position) => void;
   onSchool?: (urn: string) => void;
 
   constructor(
@@ -112,6 +116,7 @@ export class MapController {
           layers: ["building-overview", "footprints"],
         })[0]?.properties.id;
       if (typeof id === "string") onSelect(id);
+      else this.onPlace?.(event.lngLat.toArray());
     });
     this.map.on("mousemove", (event) => {
       this.map.getCanvas().style.cursor = this.map.queryRenderedFeatures(
@@ -154,6 +159,17 @@ export class MapController {
       building?.id ?? "",
     ]);
     if (building && fly) this.focus(centre(building.rings), 17.7);
+  }
+  markPlace(position?: Position): void {
+    this.placeMarker?.remove();
+    this.placeMarker = undefined;
+    if (!position) return;
+    const marker = document.createElement("div");
+    marker.className = "map-place-pin";
+    marker.setAttribute("aria-hidden", "true");
+    this.placeMarker = new maplibre.Marker({ element: marker })
+      .setLngLat(position)
+      .addTo(this.map);
   }
   focus(position: Position, zoom = 16.8): void {
     const mobile = matchMedia("(max-width: 700px)").matches;
@@ -200,12 +216,34 @@ export class MapController {
         "visibility",
         layers.flood ? "visible" : "none",
       );
+    this.showSurfaceWater(layers["surface-water"]);
     this.map.setLayoutProperty(
       "schools-circle",
       "visibility",
       layers.schools ? "visible" : "none",
     );
     for (const label of this.labels) label.getElement().hidden = !layers.labels;
+  }
+  private showSurfaceWater(visible: boolean): void {
+    const layer = "surface-water";
+    if (this.map.getLayer(layer)) {
+      this.map.setLayoutProperty(
+        layer,
+        "visibility",
+        visible ? "visible" : "none",
+      );
+    } else if (visible) {
+      this.map.addSource(layer, surfaceWaterSource);
+      this.map.addLayer(
+        {
+          id: layer,
+          type: "raster",
+          source: layer,
+          paint: { "raster-opacity": 0.76, "raster-fade-duration": 0 },
+        },
+        "road-edge",
+      );
+    }
   }
   showAreas(data: Neighbourhoods): void {
     (this.map.getSource("areas") as maplibre.GeoJSONSource).setData(
@@ -263,6 +301,7 @@ export class MapController {
     return matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 800;
   }
   destroy(): void {
+    this.markPlace();
     this.comparables.forEach((m) => m.remove());
     this.labels.forEach((m) => m.remove());
     this.map.remove();

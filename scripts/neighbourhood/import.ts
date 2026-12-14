@@ -6,8 +6,6 @@
  */
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { topics, type Distribution } from "../../shared/census-topics";
-import { parseTopic } from "./topics";
 import { REGION } from "../../shared/config";
 import {
   NOMIS_API,
@@ -93,8 +91,8 @@ const boundaries = await source(
 const codes = boundaryFeatures(JSON.parse(boundaries.data), REGION.bounds).map(
   (area) => area.code,
 );
-const nomis = (dataset: string, extra: string, dimension = "") =>
-  `${NOMIS_API}${dataset}.data.csv?geography=${codes.join(",")}&${extra}measures=20100&select=DATE,GEOGRAPHY_CODE,GEOGRAPHY_NAME,${dimension}OBS_VALUE,OBS_STATUS`;
+const nomis = (dataset: string, extra: string) =>
+  `${NOMIS_API}${dataset}.data.csv?geography=${codes.join(",")}&${extra}measures=20100&select=DATE,GEOGRAPHY_CODE,GEOGRAPHY_NAME,OBS_VALUE,OBS_STATUS`;
 const residents = await source(
   "census-2021-ts001.csv",
   nomis("NM_2021_1", "c2021_restype_3=0&"),
@@ -103,6 +101,16 @@ const density = await source(
   "census-2021-ts006.csv",
   nomis("NM_2026_1", "cell=0&"),
 );
+if (published) {
+  const previous = [published.geography, ...published.statistics];
+  for (const current of [boundaries, residents, density]) {
+    const match = previous.find((p) => p.url === current.url);
+    if (match && match.sha256 !== current.sha256)
+      console.warn(
+        `Source changed since publication: ${current.url}\nReview before replacing ${output}.`,
+      );
+  }
+}
 const record = ({ url, sha256, retrievedOn }: typeof boundaries) => ({
   url,
   sha256,
@@ -153,56 +161,11 @@ const { asset, audit } = buildNeighbourhoods({
     ],
   },
 });
-const distributions = new Map<string, Record<string, Distribution>>();
-for (const topic of topics) {
-  const categories = [0, ...topic.groups.flatMap((group) => [...group.codes])];
-  const url = nomis(
-    topic.dataset,
-    topic.dimension.toLowerCase() + "=" + categories.join(",") + "&",
-    topic.dimension + ",",
-  );
-  const response = await source(
-    "census-2021-" + topic.table.toLowerCase() + ".csv",
-    url,
-  );
-  const rows = parseTopic(response.data, topic, asset.areas);
-  for (const area of asset.areas) {
-    const breakdowns = distributions.get(area.code) ?? {};
-    breakdowns[topic.table] = rows.get(area.code)!;
-    distributions.set(area.code, breakdowns);
-  }
-  asset.statistics.push({
-    ...record(response),
-    table: topic.table,
-    dataset: topic.dataset,
-    title: topic.title,
-    unit: topic.unit,
-    referenceDate: "2021-03-21",
-    denominator: "All " + topic.unit + " in " + topic.table + " (category 0)",
-  });
-}
-if (published) {
-  const previous = [published.geography, ...published.statistics];
-  for (const current of [asset.geography, ...asset.statistics]) {
-    const match = previous.find((p) => p.url === current.url);
-    if (match && match.sha256 !== current.sha256)
-      console.warn(
-        `Source changed since publication: ${current.url}\nReview before replacing ${output}.`,
-      );
-  }
-}
-const expanded = neighbourhoodsSchema.parse({
-  ...asset,
-  areas: asset.areas.map((area) => ({
-    ...area,
-    breakdowns: distributions.get(area.code),
-  })),
-});
-await writeFile(output, JSON.stringify(expanded) + "\n");
+await writeFile(output, JSON.stringify(asset) + "\n");
 await writeFile(
   `${cache}/audit.json`,
   JSON.stringify(
-    { output, outputSha256: sha256(JSON.stringify(expanded) + "\n"), ...audit },
+    { output, outputSha256: sha256(JSON.stringify(asset) + "\n"), ...audit },
     null,
     2,
   ) + "\n",

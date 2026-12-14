@@ -1,4 +1,3 @@
-import { topics, distributionSchema } from "./census-topics";
 import { z } from "zod";
 import { pointInPolygon } from "./geo";
 import { positionSchema, type Position } from "./types";
@@ -23,8 +22,8 @@ const sourceSchema = z.object({
   retrievedOn: z.iso.date(),
 });
 const statisticSchema = sourceSchema.extend({
-  table: z.enum(["TS001", "TS006", ...topics.map((t) => t.table)]),
-  dataset: z.enum(["NM_2021_1", "NM_2026_1", ...topics.map((t) => t.dataset)]),
+  table: z.enum(["TS001", "TS006"]),
+  dataset: z.enum(["NM_2021_1", "NM_2026_1"]),
   title: z.string().min(1),
   unit: z.string().min(1),
   /** Census reference day; every value describes the area, never a resident. */
@@ -38,9 +37,6 @@ export const lsoaSchema = z.object({
   name: z.string().min(1),
   /** Polygon list: outer ring first, then holes. */
   polygons: z.array(z.array(ringSchema).min(1)).min(1),
-  breakdowns: z
-    .record(z.enum(topics.map((t) => t.table)), distributionSchema)
-    .optional(),
   usualResidents: z.number().int().positive(),
   /** Published TS006 value, not recomputed from generalised boundaries. */
   residentsPerKm2: z.number().finite().nonnegative(),
@@ -57,7 +53,7 @@ export const neighbourhoodsSchema = z
       resolution: z.string().min(1),
       itemModifiedOn: z.iso.date(),
     }),
-    statistics: z.array(statisticSchema),
+    statistics: z.array(statisticSchema).length(2),
     license: z.literal("Open Government Licence v3.0"),
     licensePage: z.literal(ONS_LICENCE_PAGE),
     attribution: z.array(z.string().min(1)).min(2),
@@ -66,27 +62,6 @@ export const neighbourhoodsSchema = z
     areas: z.array(lsoaSchema).min(1),
   })
   .superRefine((asset, ctx) => {
-    for (const topic of topics) {
-      const source = asset.statistics.find((s) => s.table === topic.table);
-      if (
-        source &&
-        (source.dataset !== topic.dataset || source.unit !== topic.unit)
-      )
-        ctx.addIssue({
-          code: "custom",
-          message: "Incorrect source for " + topic.table,
-        });
-      for (const area of asset.areas) {
-        const counts = area.breakdowns?.[topic.table]?.counts;
-        if (
-          source ? counts?.length !== topic.groups.length : counts !== undefined
-        )
-          ctx.addIssue({
-            code: "custom",
-            message: "Incomplete " + topic.table + " for " + area.code,
-          });
-      }
-    }
     const codes = new Set<string>();
     for (const area of asset.areas) {
       if (codes.has(area.code))
@@ -94,14 +69,8 @@ export const neighbourhoodsSchema = z
       codes.add(area.code);
     }
     const tables = asset.statistics.map((s) => s.table).sort();
-    const expanded = tables.length > 2;
-    const expected = [
-      "TS001",
-      "TS006",
-      ...(expanded ? topics.map((t) => t.table) : []),
-    ].sort();
-    if (tables.join() !== expected.join())
-      ctx.addIssue({ code: "custom", message: "Incomplete Census table set" });
+    if (tables.join() !== "TS001,TS006")
+      ctx.addIssue({ code: "custom", message: "Expected TS001 and TS006" });
   });
 export type Neighbourhoods = z.infer<typeof neighbourhoodsSchema>;
 

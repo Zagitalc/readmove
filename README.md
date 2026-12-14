@@ -125,10 +125,12 @@ not move the map; use Fit nearby sales explicitly. See [sold-price behaviour](do
 Search for Tilehurst Library, select the mapped footprint and open **Neighbourhood statistics**. Expand a topic to see counts and percentages for the containing Census area. Each topic uses its own published total.
 
 `npm run data:neighbourhoods` fetches the 2021 LSOAs intersecting the map box from
-the ONS Open Geography service and Census 2021 population, density, age, tenure, household size and car or van availability from Nomis for
+the ONS Open Geography service and Census 2021 population and density from Nomis for
 those exact codes, caches responses with SHA-256 receipts under ignored
 `raw/neighbourhood/`, and writes `public/data/neighbourhoods.v1.json`. Add
-`--offline` to rebuild from the cache. See [data sources](docs/data-sources.md#ons-neighbourhood-statistics-implemented).
+`--offline` to rebuild from the cache. Run `npm run data:households` and
+`npm run data:age` with the reviewed Nomis archives to rebuild the two on-demand
+breakdowns. See [data sources](docs/data-sources.md#ons-neighbourhood-statistics-implemented).
 
 ## Official schools
 
